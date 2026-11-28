@@ -8,10 +8,10 @@ single **loader** URL pinned to an immutable release tag (hard versioning).
 In HireHop: **Settings → Company Settings → Plugins**, add:
 
 ```
-https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.5.0/loader.js
+https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.5.1/loader.js
 ```
 
-- `@v0.5.0` is a git **tag** → jsDelivr caches it permanently and immutably. The
+- `@v0.5.1` is a git **tag** → jsDelivr caches it permanently and immutably. The
   loader also pins each **tool** to a tag, so a browser/CDN can never serve a
   stale cached tool. Bump the tag in the URL to ship a new version.
 - v0.5.0 loads two tools:
