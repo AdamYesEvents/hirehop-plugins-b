@@ -96,19 +96,20 @@
     return cf && cf.value != null ? String(cf.value).trim() : "";
   }
 
-  // ---- delivery-table placement ---------------------------------------------
-  // The delivery block is the #job_info_delivery table (same id in the read view
-  // and the Edit form). We sit directly under the "Delivery address" row.
-  function deliveryTable() { return document.getElementById(DELIVERY_TABLE_ID); }
-  function addressRow(table) {
-    return document.getElementById("job_delivery_address") ||     // Edit form
-      [].slice.call(table.rows).filter(function (r) {             // read view
-        return r.cells[0] && r.cells[0].textContent.length < 60 && /delivery address/i.test(r.cells[0].textContent);
-      })[0] || null;
+  // ---- placement ------------------------------------------------------------
+  // The Edit form is a separate .ui-dialog overlay with its OWN delivery table
+  // (no id); the read view uses #job_info_delivery. In both we sit directly under
+  // the "Delivery address" row.
+  function editDialog() {
+    return [].slice.call(document.querySelectorAll(".ui-dialog")).filter(function (d) {
+      return d.offsetParent !== null && /\bEdit\b/.test((d.querySelector(".ui-dialog-title") || {}).textContent || "");
+    })[0] || null;
   }
-  function placeRow(table, row, anchor) {
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(row, anchor.nextSibling);
-    else (table.tBodies[0] || table).appendChild(row);
+  function addressRowIn(root) {
+    return [].slice.call(root.querySelectorAll("tr")).filter(function (r) {
+      var c0 = r.cells && r.cells[0];
+      return c0 && c0.textContent.length < 60 && /delivery address/i.test(c0.textContent);
+    })[0] || null;
   }
   function makeRow(id) {
     var tr = document.createElement("tr"); tr.id = id;
@@ -119,16 +120,12 @@
   }
   function remove(id) { var e = document.getElementById(id); if (e && e.parentNode) e.parentNode.removeChild(e); }
 
-  // Edit mode = the delivery address is editable (a textarea in that row). This is
-  // independent of our own DOM changes, so hiding the native field can't flip it.
-  function editMode() {
-    return !!document.querySelector("#job_delivery_address textarea, #job_delivery_address input");
-  }
-  // The native "Meeting Point" field (the value HireHop saves). Found even when we
-  // have hidden its container, so detection never depends on its visibility.
-  function mpInput() {
+  // The native "Meeting Point" field (the value HireHop saves), within `root`.
+  // Found even when we have hidden its container, so detection never depends on
+  // its visibility.
+  function mpInput(root) {
     var r = null;
-    [].slice.call(document.querySelectorAll(".custom_field_container")).some(function (c) {
+    [].slice.call(root.querySelectorAll(".custom_field_container")).some(function (c) {
       var lbl = c.querySelector("label");
       if (!lbl || !labelRe.test(lbl.textContent)) return false;
       var i = c.querySelector("input[type=text], input:not([type]), textarea");
@@ -160,35 +157,40 @@
     return sel;
   }
 
-  // Place the picker (Edit) or the read-only value (view) under the delivery
-  // address. HireHop rebuilds #job_info_delivery when it toggles view/edit, so
-  // this is re-applied idempotently by the poll.
+  // Place the strict picker (Edit) or the read-only value (view) under the
+  // delivery address. Re-applied idempotently by the poll.
   function ensureUI() {
-    var table = deliveryTable();
-    if (!table) return;
-    var anchor = addressRow(table);
+    var dlg = editDialog();
 
-    if (editMode()) {
-      // EDIT: strict picker under the delivery address, driving the native field
+    if (dlg) {
+      // EDIT: picker under the delivery address in the Edit overlay's own table
       remove(ROW_ID);                                     // no read-only row while editing
-      var nf = mpInput();
+      var nf = mpInput(dlg);
       if (!nf) return;                                    // custom field not rendered yet
-      if (!_bays || !_bays.length) { nf.container.style.display = ""; return; }
+      var addr = addressRowIn(dlg);
+      if (!_bays || !_bays.length || !addr) { nf.container.style.display = ""; return; }  // can't place -> leave native usable
       nf.container.style.display = "none";                // hide the native field's own row
-      if (document.getElementById(PICKER_ROW_ID)) return; // already placed (re-placed if HireHop rebuilt the table)
+      if (dlg.querySelector("#" + PICKER_ROW_ID)) return; // already placed (re-placed if HireHop rebuilt the table)
       var prow = makeRow(PICKER_ROW_ID);
       prow.querySelector(".mp_val").appendChild(buildSelect(nf.input));
-      placeRow(table, prow, anchor);
+      addr.parentNode.insertBefore(prow, addr.nextSibling);
       return;
     }
 
     // VIEW: read-only pick under the delivery address
     remove(PICKER_ROW_ID);
+    var table = document.getElementById(DELIVERY_TABLE_ID);
+    if (!table) return;
     var pick = currentPick();
     var show = pick || (_bays && _bays.length);
     if (!show) { remove(ROW_ID); return; }
     var row = document.getElementById(ROW_ID);
-    if (!row) { row = makeRow(ROW_ID); placeRow(table, row, anchor); }
+    if (!row) {
+      row = makeRow(ROW_ID);
+      var anchor = addressRowIn(table);
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(row, anchor.nextSibling);
+      else (table.tBodies[0] || table).appendChild(row);
+    }
     var val = row.querySelector(".mp_val");
     if (val && val.textContent !== pick) val.textContent = pick;
   }
