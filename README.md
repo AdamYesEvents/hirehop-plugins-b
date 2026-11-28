@@ -8,18 +8,22 @@ single **loader** URL pinned to an immutable release tag (hard versioning).
 In HireHop: **Settings → Company Settings → Plugins**, add:
 
 ```
-https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.4.4/loader.js
+https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.5.0/loader.js
 ```
 
-- `@v0.4.4` is a git **tag** → jsDelivr caches it permanently and immutably. The
+- `@v0.5.0` is a git **tag** → jsDelivr caches it permanently and immutably. The
   loader also pins each **tool** to a tag, so a browser/CDN can never serve a
   stale cached tool. Bump the tag in the URL to ship a new version.
-- v0.4.4 loads two tools: the Address Book **Meeting Points** tab and the job-side
-  **Meeting Point** picker — a strict bay dropdown placed under **Delivery address**.
-  It is **reactive** and works in the **New Job** dialog (home.php) as well as the
-  job Edit form: the options follow the live delivery company, so it appears/updates
-  as the delivery address is chosen while a new job is built — not only after the
-  job is created. Plus a read-only Meeting Point row in the job's delivery block.
+- v0.5.0 loads two tools:
+  - **Meeting Points** (Address Book): a grid tab (pqGrid, styled like the other
+    tabs) to add / inline-edit / delete a company's meeting points, saved to its
+    "Meeting Point" field.
+  - **Meeting Point** picker (Job + New Job dialog): a strict bay dropdown under
+    **Delivery address**, reactive to the live delivery company and updating the
+    instant a delivery address is picked (jQuery UI autocomplete `select`), not on
+    blur. Needs the job-scope "Meeting Point" custom field to exist (it is the
+    store the pick is saved to). Plus a read-only Meeting Point row in the delivery
+    block.
 - **Do not** use `raw.githubusercontent.com` — it serves `text/plain` + `nosniff`,
   so the browser refuses to execute it as JavaScript.
 - `@main` would track the branch (mutable, ~7-day cache) — fine for dev, not for a

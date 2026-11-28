@@ -111,7 +111,7 @@
       numberCell: { show: true, width: 30, resizable: false },
       showTitle: false, wrap: false, hoverMode: "row", scrollModel: { autoFit: false },
       cellClick: function (evt, ui) {
-        if ($(evt.target).closest(".mp_del").length) {
+        if (ui.dataIndx === "del") {                  // the ✕ column
           $g.pqGrid("deleteRow", { rowIndx: ui.rowIndx });
         }
       }
