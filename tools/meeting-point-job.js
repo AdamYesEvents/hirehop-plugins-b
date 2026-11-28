@@ -1,10 +1,11 @@
 /*!
  * HireHop Tool: Meeting Point (Job side)
  * Companion to tools/meeting-points.js (the Address Book tab). On a job it:
- *   1. Picker  - attaches a <datalist> of the delivery company's meeting points
- *                / loading bays to the native "Meeting Point" custom-field input
- *                in the job Edit form, so the user can pick a bay (and still type
- *                free text). HireHop's own Save persists it - no save.php.
+ *   1. Picker  - replaces the native "Meeting Point" custom-field text input in
+ *                the job Edit form with a strict <select> of the delivery
+ *                company's meeting points / loading bays (pick-only, no free
+ *                text). The select drives the hidden native input, so HireHop's
+ *                own Save persists it - no save.php.
  *   2. Display - adds a "Meeting Point :" row to the delivery block
  *                (#job_info_delivery) after Telephone, showing the saved pick.
  *
@@ -19,7 +20,7 @@
  *
  * Only runs on a job page (job_data present).
  *
- * Version: 0.1.1
+ * Version: 0.2.0
  */
 (function () {
   "use strict";
@@ -31,7 +32,7 @@
   var JOB_FIELD_LABEL = "Meeting Point";
   var DELIVERY_TABLE_ID = "job_info_delivery";
   var ROW_ID = "mp_delivery_row";
-  var DATALIST_ID = "mp_bays_list";
+  var SELECT_CLASS = "mp_job_select";
 
   var labelRe = new RegExp("^\\s*" + JOB_FIELD_LABEL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*:?\\s*$", "i");
 
@@ -122,28 +123,39 @@
     if (val && val.textContent !== pick) val.textContent = pick;
   }
 
-  // ---- picker: datalist on the native Meeting Point input -------------------
-  function ensureDatalist() {
+  // ---- picker: strict <select> replacing the native Meeting Point input -----
+  // The native input still holds the value HireHop saves; the select just drives
+  // it, and the input is hidden so the only way to set it is picking a bay.
+  function ensurePicker() {
     if (!_bays || !_bays.length) return;
-    var dl = document.getElementById(DATALIST_ID);
-    if (!dl) {
-      dl = document.createElement("datalist");
-      dl.id = DATALIST_ID;
-      document.body.appendChild(dl);
-    }
-    var want = _bays.join("\n");
-    if (dl.getAttribute("data-bays") !== want) {
-      dl.innerHTML = "";
-      _bays.forEach(function (b) { var o = document.createElement("option"); o.value = b; dl.appendChild(o); });
-      dl.setAttribute("data-bays", want);
-    }
-    // attach to every editable Meeting Point field currently in the Edit form
     [].slice.call(document.querySelectorAll(".custom_field_container")).forEach(function (c) {
       if (c.offsetParent === null) return;                  // not visible
       var lbl = c.querySelector("label");
       if (!lbl || !labelRe.test(lbl.textContent)) return;
       var inp = c.querySelector("input[type=text], input:not([type]), textarea");
-      if (inp && inp.getAttribute("list") !== DATALIST_ID) inp.setAttribute("list", DATALIST_ID);
+      if (!inp || inp.getAttribute("data-mp") === "1") return;   // none or already done
+
+      var cur = String(inp.value || "").trim();
+      var opts = [""].concat(_bays);
+      if (cur && opts.indexOf(cur) === -1) opts.push(cur);  // keep an existing off-list pick
+
+      var sel = document.createElement("select");
+      sel.className = SELECT_CLASS;
+      sel.style.cssText = inp.style.cssText;
+      opts.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v; o.textContent = v === "" ? "— none —" : v;
+        if (v === cur) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", function () {
+        inp.value = sel.value;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      inp.style.display = "none";
+      inp.setAttribute("data-mp", "1");
+      inp.parentNode.insertBefore(sel, inp);
     });
   }
 
@@ -152,7 +164,7 @@
     if (window.jQuery && typeof window.job_data !== "undefined") {
       loadBays();
       ensureRow();
-      ensureDatalist();
+      ensurePicker();
     }
     setTimeout(boot, 1000);
   }

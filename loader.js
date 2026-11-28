@@ -2,7 +2,7 @@
  * HireHop Plugins B - loader
  * Paste the tagged jsDelivr URL of THIS file into HireHop:
  *   Settings -> Company Settings -> Plugins
- *   https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.1.0/loader.js
+ *   https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.3.0/loader.js
  *
  * The loader URL is pinned to a tag (hard versioning) so HireHop always loads a
  * fixed loader. Each tool below is loaded by its own `ref`:
@@ -13,7 +13,7 @@
  * Load via jsDelivr (serves application/javascript), NOT raw.githubusercontent.com
  * (text/plain + nosniff, will not execute).
  *
- * Version: 0.2.0
+ * Version: 0.3.0
  */
 (function () {
   var REPO = "AdamYesEvents/hirehop-plugins-b";
