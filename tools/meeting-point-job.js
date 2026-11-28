@@ -1,11 +1,11 @@
 /*!
  * HireHop Tool: Meeting Point (Job side)
  * Companion to tools/meeting-points.js (the Address Book tab). On a job it:
- *   1. Picker  - replaces the native "Meeting Point" custom-field text input in
- *                the job Edit form with a strict <select> of the delivery
- *                company's meeting points / loading bays (pick-only, no free
- *                text). The select drives the hidden native input, so HireHop's
- *                own Save persists it - no save.php.
+ *   1. Picker  - a strict <select> of the delivery company's meeting points /
+ *                loading bays (pick-only, no free text), placed in the job Edit
+ *                form's delivery table directly under "Delivery address". It
+ *                drives the hidden native "Meeting Point" field (whose own row is
+ *                hidden), so HireHop's own Save persists it - no save.php.
  *   2. Display - adds a "Meeting Point :" row to the delivery block
  *                (#job_info_delivery) after Telephone, showing the saved pick.
  *
@@ -20,7 +20,7 @@
  *
  * Only runs on a job page (job_data present).
  *
- * Version: 0.2.0
+ * Version: 0.3.0
  */
 (function () {
   "use strict";
@@ -123,40 +123,68 @@
     if (val && val.textContent !== pick) val.textContent = pick;
   }
 
-  // ---- picker: strict <select> replacing the native Meeting Point input -----
-  // The native input still holds the value HireHop saves; the select just drives
-  // it, and the input is hidden so the only way to set it is picking a bay.
+  // ---- picker: strict <select>, placed under the delivery address -----------
+  // HireHop's native "Meeting Point" field (at the bottom of the Edit form) is the
+  // save target. We build a strict <select> that drives it, drop it into the Edit
+  // form's delivery table right after "Delivery address", and hide the original
+  // bottom field so there is one obvious picker in the right place.
+  function buildSelect(inp) {
+    var cur = String(inp.value || "").trim();
+    var opts = [""].concat(_bays);
+    if (cur && opts.indexOf(cur) === -1) opts.push(cur);   // keep an existing off-list pick
+    var sel = document.createElement("select");
+    sel.className = SELECT_CLASS;
+    opts.forEach(function (v) {
+      var o = document.createElement("option");
+      o.value = v; o.textContent = v === "" ? "— none —" : v;
+      if (v === cur) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change", function () {
+      inp.value = sel.value;
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    return sel;
+  }
+
   function ensurePicker() {
     if (!_bays || !_bays.length) return;
-    [].slice.call(document.querySelectorAll(".custom_field_container")).forEach(function (c) {
-      if (c.offsetParent === null) return;                  // not visible
+    // find the native (editable) Meeting Point field - the save target
+    var inp = null, cont = null;
+    [].slice.call(document.querySelectorAll(".custom_field_container")).some(function (c) {
+      if (c.offsetParent === null) return false;
       var lbl = c.querySelector("label");
-      if (!lbl || !labelRe.test(lbl.textContent)) return;
-      var inp = c.querySelector("input[type=text], input:not([type]), textarea");
-      if (!inp || inp.getAttribute("data-mp") === "1") return;   // none or already done
-
-      var cur = String(inp.value || "").trim();
-      var opts = [""].concat(_bays);
-      if (cur && opts.indexOf(cur) === -1) opts.push(cur);  // keep an existing off-list pick
-
-      var sel = document.createElement("select");
-      sel.className = SELECT_CLASS;
-      sel.style.cssText = inp.style.cssText;
-      opts.forEach(function (v) {
-        var o = document.createElement("option");
-        o.value = v; o.textContent = v === "" ? "— none —" : v;
-        if (v === cur) o.selected = true;
-        sel.appendChild(o);
-      });
-      sel.addEventListener("change", function () {
-        inp.value = sel.value;
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-        inp.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      inp.style.display = "none";
-      inp.setAttribute("data-mp", "1");
-      inp.parentNode.insertBefore(sel, inp);
+      if (!lbl || !labelRe.test(lbl.textContent)) return false;
+      var i = c.querySelector("input[type=text], input:not([type]), textarea");
+      if (i) { inp = i; cont = c; return true; }
+      return false;
     });
+    if (!inp || inp.getAttribute("data-mp") === "1") return;   // none, or already placed
+
+    var sel = buildSelect(inp);
+    // the Edit form's delivery table: the row whose first cell is "Delivery address"
+    var root = inp.closest(".ui-dialog") || document;
+    var addrRow = [].slice.call(root.querySelectorAll("tr")).filter(function (tr) {
+      var c0 = tr.cells && tr.cells[0];
+      return c0 && c0.textContent.length < 40 && /delivery address/i.test(c0.textContent);
+    })[0];
+
+    if (addrRow && addrRow.parentNode) {
+      var tr = document.createElement("tr");
+      tr.className = "mp_picker_row";
+      var tdL = document.createElement("td"); tdL.className = "lang"; tdL.textContent = JOB_FIELD_LABEL;
+      sel.style.minWidth = "180px";
+      var tdV = document.createElement("td"); tdV.appendChild(sel);
+      tr.appendChild(tdL); tr.appendChild(tdV);
+      addrRow.parentNode.insertBefore(tr, addrRow.nextSibling);  // under the address
+      cont.style.display = "none";                               // hide the bottom field
+    } else {
+      sel.style.cssText = inp.style.cssText;                     // fallback: enhance in place
+      inp.style.display = "none";
+      inp.parentNode.insertBefore(sel, inp);
+    }
+    inp.setAttribute("data-mp", "1");
   }
 
   // ---- boot -----------------------------------------------------------------
