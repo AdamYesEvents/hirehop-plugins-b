@@ -26,7 +26,7 @@
  * before the job exists) - so the picker shows while a new job is being built,
  * not only after it is created.
  *
- * Version: 0.8.0
+ * Version: 0.9.0
  */
 (function () {
   "use strict";

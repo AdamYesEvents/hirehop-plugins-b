@@ -19,7 +19,7 @@
  *
  * Only acts on the contacts module (where the custom.contacts widget exists).
  *
- * Version: 0.4.0
+ * Version: 0.5.0
  */
 (function () {
   "use strict";
