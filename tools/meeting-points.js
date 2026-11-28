@@ -1,68 +1,48 @@
 /*!
  * HireHop Tool: Meeting Points (Address Book)
  * Adds a "Meeting Points" tab to the Address Book (contacts module) for the
- * selected COMPANY. Each company holds a list of meeting points / loading bays,
- * one per line.
+ * selected COMPANY - a clean list editor over a native custom field.
  *
- * Storage: the company MEMO field, inside a fenced block so any other memo text
- * the user keeps is preserved untouched:
+ * Storage: a native "Address book (Company)" custom field (Multiline memo) named
+ * "Meeting Point". The whole field IS the list - one meeting point / loading bay
+ * per line. Because it is a real custom field, its value is per-company and it
+ * also flows to the job page as job_data.CONTACT_CUSTOM_FIELDS (used by the job
+ * side).
  *
- *   [MEETING POINTS]
- *   Service yard, Gate C
- *   Main reception
- *   [END MEETING POINTS]
+ * Read:  from the company's rendered custom-fields panel (custom_fields_company_show).
+ * Write: via HireHop's own Edit dialog + Save (set the field's textarea, click the
+ *        native Save) - the whole record persists exactly as the native save does.
  *
- * Read:  from the contacts widget's client-side cache (inst.ID_rowData_lookup,
- *        matched on cID === inst.company_id) - no server call.
- * Write: via HireHop's own Edit dialog + Save (set the MEMO textarea, click the
- *        native Save). We never POST save.php ourselves, so the full company
- *        record is persisted exactly as the native save does - no field loss.
+ * Only acts on the contacts module (where the custom.contacts widget exists).
  *
- * Only acts on the contacts module (where the custom.contacts widget exists);
- * it is a no-op everywhere else.
- *
- * Version: 0.1.0
+ * Version: 0.2.0
  */
 (function () {
   "use strict";
 
-  var START = "[MEETING POINTS]";
-  var END = "[END MEETING POINTS]";
+  // The custom field's name, as rendered ("Meeting Point :"). Change here if the
+  // field is renamed in HireHop settings.
+  var FIELD_LABEL = "Meeting Point";
   var PANEL_ID = "meeting_points_tab";
+  var labelRe = new RegExp(FIELD_LABEL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 
   // ---- pure helpers (self-checked below) ------------------------------------
-  function parsePoints(memo) {
-    memo = memo || "";
-    var s = memo.indexOf(START), e = memo.indexOf(END);
-    if (s < 0 || e < 0 || e < s) return [];
-    return memo.slice(s + START.length, e)
-      .split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+  function htmlToLines(html) {
+    var tmp = String(html == null ? "" : html).replace(/<br\s*\/?>/gi, "\n");
+    var d = document.createElement("div");
+    d.innerHTML = tmp;
+    return (d.textContent || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
   }
-
-  // Replace the fenced block (or append one), preserving all other memo text.
-  function writePoints(memo, points) {
-    memo = (memo || "").replace(/\s+$/, "");
-    var block = START + "\n" + points.join("\n") + (points.length ? "\n" : "") + END;
-    var s = memo.indexOf(START), e = memo.indexOf(END);
-    if (s >= 0 && e >= 0 && e >= s) {
-      return (memo.slice(0, s) + block + memo.slice(e + END.length)).trim();
-    }
-    return (memo.trim() ? memo.trim() + "\n\n" : "") + block;
-  }
-
   function linesOf(text) {
-    return text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    return String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
   }
 
   // self-check (silent unless broken)
   (function () {
-    console.assert(parsePoints("[MEETING POINTS]\nA\nB\n[END MEETING POINTS]").join("|") === "A|B", "parse");
-    console.assert(parsePoints("just notes").length === 0, "parse: no block");
-    var m = writePoints("hello notes", ["X"]);
-    console.assert(/hello notes/.test(m) && parsePoints(m).join() === "X", "write preserves notes + roundtrips");
-    var m2 = writePoints(m, ["Y", "Z"]);
-    console.assert(/hello notes/.test(m2) && parsePoints(m2).join() === "Y,Z", "rewrite keeps notes");
-    console.assert(parsePoints(writePoints("", [])).length === 0, "empty list roundtrips");
+    console.assert(htmlToLines("A<br>B").join("|") === "A|B", "br split");
+    console.assert(htmlToLines("A &amp; B").join("|") === "A & B", "entity decode");
+    console.assert(htmlToLines("").length === 0, "empty");
+    console.assert(linesOf(" x \n\n y ").join("|") === "x|y", "linesOf trims/drops blanks");
   })();
 
   // ---- contacts widget glue -------------------------------------------------
@@ -77,14 +57,16 @@
     return _instEl.length ? _instEl.data("custom-contacts") : null;
   }
 
-  function currentRecord(inst) {
-    var look = inst.ID_rowData_lookup || {}, cid = inst.company_id;
-    if (!cid) return null;
-    for (var k in look) {
-      var r = look[k];
-      if (r && String(r.cID) === String(cid)) return r;
-    }
-    return null;
+  // The field's display block: <div><label>Meeting Point :</label><span>value</span></div>
+  // Returns an array of points, or null if the field block hasn't rendered yet
+  // (company still loading / field missing) so the caller can retry.
+  function readPoints(inst) {
+    var $ = window.jQuery;
+    var $block = $(inst.custom_fields_company_show).children().filter(function () {
+      return labelRe.test($(this).find("label").first().text());
+    }).first();
+    if (!$block.length) return null;
+    return htmlToLines($block.find("span").first().html());
   }
 
   function status(msg, err) {
@@ -97,7 +79,7 @@
   // ---- UI -------------------------------------------------------------------
   function ensureTab($, inst) {
     if (!inst.tabs || !inst.tabs_ul) return;
-    if (document.getElementById(PANEL_ID)) return; // already injected
+    if (document.getElementById(PANEL_ID)) return;
 
     $("<div>", {
       id: PANEL_ID,
@@ -105,11 +87,11 @@
     }).css("padding", "10px").appendTo(inst.tabs);
 
     $("<li>").append($("<a>", { href: "#" + PANEL_ID, text: "Meeting Points" })).appendTo(inst.tabs_ul);
-    try { $(inst.tabs).tabs("refresh"); } catch (e) { /* tabs widget not ready yet */ }
+    try { $(inst.tabs).tabs("refresh"); } catch (e) { /* tabs not ready */ }
 
     var $p = $("#" + PANEL_ID);
     $("<div>").css({ marginBottom: "6px", color: "#666" })
-      .text("One meeting point / loading bay per line. Saved against the company.").appendTo($p);
+      .text("One meeting point / loading bay per line. Saved to the company's “" + FIELD_LABEL + "” field.").appendTo($p);
     $("<textarea>", { id: "mp_textarea" })
       .css({ width: "98%", height: "180px", fontFamily: "inherit", boxSizing: "border-box" }).appendTo($p);
     $("<div>").css({ marginTop: "6px" }).append(
@@ -118,46 +100,45 @@
     ).appendTo($p);
   }
 
-  // Load the selected company's points, but don't clobber unsaved edits for the
-  // same company (only reload when the selected company changes).
+  // Load the selected company's points, without clobbering unsaved edits for the
+  // same company (only reload when the selected company changes, and only once
+  // the field block has actually rendered).
   function refresh(inst) {
     var ta = document.getElementById("mp_textarea");
     if (!ta) return;
-    var rec = currentRecord(inst);
-    if (!rec) { ta.value = ""; ta.disabled = true; ta.removeAttribute("data-cid"); status("Select a company first."); return; }
+    if (!inst.company_id) { ta.value = ""; ta.disabled = true; ta.removeAttribute("data-cid"); status("Select a company first."); return; }
     ta.disabled = false;
-    if (ta.getAttribute("data-cid") !== String(inst.company_id)) {
-      ta.value = parsePoints(rec.MEMO).join("\n");
-      ta.setAttribute("data-cid", String(inst.company_id));
-      status("");
-    }
+    if (ta.getAttribute("data-cid") === String(inst.company_id)) return;
+    var pts = readPoints(inst);
+    if (pts === null) return; // field block not rendered yet - retry next poll
+    ta.value = pts.join("\n");
+    ta.setAttribute("data-cid", String(inst.company_id));
+    status("");
   }
 
   // ---- Save via HireHop's native Edit -> Save -------------------------------
   function save() {
     var inst = getInst(); if (!inst) return;
-    var rec = currentRecord(inst);
-    if (!rec) { status("No company selected", true); return; }
-    var newMemo = writePoints(rec.MEMO || "", linesOf(document.getElementById("mp_textarea").value));
+    if (!inst.company_id) { status("No company selected", true); return; }
+    var value = linesOf(document.getElementById("mp_textarea").value).join("\n");
 
-    status("Saving...");
+    status("Saving…");
     var $ = window.jQuery;
-    $(inst.edit_btn).trigger("click"); // open the native Edit dialog (populates the form)
+    $(inst.edit_btn).trigger("click"); // open native Edit (populates the form)
 
     var tries = 0;
     (function waitForForm() {
       tries++;
-      var memoEl = $(inst.edit_form).find('textarea[name="MEMO"]')[0];
-      var ready = memoEl && $(memoEl).is(":visible");
-      if (ready) {
-        // let HireHop finish populating the form, then overwrite MEMO and save.
-        setTimeout(function () {
-          memoEl.value = newMemo;
-          $(memoEl).trigger("change");
+      var ta = $(inst.edit_form).find("textarea").filter(function () {
+        return labelRe.test($(this).closest("tr,div").text());
+      }).first()[0];
+      if (ta && $(ta).is(":visible")) {
+        setTimeout(function () { // let HireHop finish populating, then overwrite + save
+          ta.value = value;
+          $(ta).trigger("change");
           var btn = findSaveButton($, inst);
           if (!btn) { status("Could not find the Save button", true); return; }
           btn.click();
-          rec.MEMO = newMemo; // keep the client-side cache in sync
           status("Saved");
           setTimeout(function () { status(""); }, 2500);
         }, 300);
