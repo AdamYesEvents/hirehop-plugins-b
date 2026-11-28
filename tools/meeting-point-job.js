@@ -119,12 +119,16 @@
   }
   function remove(id) { var e = document.getElementById(id); if (e && e.parentNode) e.parentNode.removeChild(e); }
 
-  // The native (editable) "Meeting Point" field - present only in the Edit form;
-  // it is the value HireHop actually saves.
-  function nativeField() {
+  // Edit mode = the delivery address is editable (a textarea in that row). This is
+  // independent of our own DOM changes, so hiding the native field can't flip it.
+  function editMode() {
+    return !!document.querySelector("#job_delivery_address textarea, #job_delivery_address input");
+  }
+  // The native "Meeting Point" field (the value HireHop saves). Found even when we
+  // have hidden its container, so detection never depends on its visibility.
+  function mpInput() {
     var r = null;
     [].slice.call(document.querySelectorAll(".custom_field_container")).some(function (c) {
-      if (c.offsetParent === null) return false;
       var lbl = c.querySelector("label");
       if (!lbl || !labelRe.test(lbl.textContent)) return false;
       var i = c.querySelector("input[type=text], input:not([type]), textarea");
@@ -163,23 +167,22 @@
     var table = deliveryTable();
     if (!table) return;
     var anchor = addressRow(table);
-    var native = nativeField();
 
-    if (native) {
-      // EDIT mode: strict picker under the delivery address, driving the native field
-      remove(ROW_ID);
-      if (native.input.getAttribute("data-mp") === "1" && document.getElementById(PICKER_ROW_ID)) return;
-      remove(PICKER_ROW_ID);
-      if (!_bays || !_bays.length) { native.container.style.display = ""; return; }   // nothing to pick
+    if (editMode()) {
+      // EDIT: strict picker under the delivery address, driving the native field
+      remove(ROW_ID);                                     // no read-only row while editing
+      var nf = mpInput();
+      if (!nf) return;                                    // custom field not rendered yet
+      if (!_bays || !_bays.length) { nf.container.style.display = ""; return; }
+      nf.container.style.display = "none";                // hide the native field's own row
+      if (document.getElementById(PICKER_ROW_ID)) return; // already placed (re-placed if HireHop rebuilt the table)
       var prow = makeRow(PICKER_ROW_ID);
-      prow.querySelector(".mp_val").appendChild(buildSelect(native.input));
+      prow.querySelector(".mp_val").appendChild(buildSelect(nf.input));
       placeRow(table, prow, anchor);
-      native.container.style.display = "none";            // hide the bottom field
-      native.input.setAttribute("data-mp", "1");
       return;
     }
 
-    // VIEW mode: read-only pick under the delivery address
+    // VIEW: read-only pick under the delivery address
     remove(PICKER_ROW_ID);
     var pick = currentPick();
     var show = pick || (_bays && _bays.length);
