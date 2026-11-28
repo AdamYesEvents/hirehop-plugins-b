@@ -152,11 +152,13 @@
     var $p = $("#" + PANEL_ID);
     $("<div>").css({ marginBottom: "8px", color: "#666" })
       .text("One meeting point / loading bay per row. Click a cell to edit, ✕ to delete.").appendTo($p);
+    var BTN = "ui-button ui-corner-all ui-widget";        // match HireHop's jQuery UI buttons
+    var $add = $("<button>", { type: "button", text: "Add bay", "class": BTN }).css({ marginRight: "6px" }).on("click", addBay);
+    var $save = $("<button>", { type: "button", text: "Save meeting points", "class": BTN }).on("click", save);
     $("<div>").css({ marginBottom: "6px" }).append(
-      $("<button>", { type: "button", text: "Add bay" }).css({ marginRight: "6px" }).on("click", addBay),
-      $("<button>", { type: "button", text: "Save meeting points" }).on("click", save),
-      $("<span>", { id: "mp_status" }).css({ marginLeft: "10px" })
+      $add, $save, $("<span>", { id: "mp_status" }).css({ marginLeft: "10px" })
     ).appendTo($p);
+    try { $add.button(); $save.button(); } catch (e) { /* jQuery UI button optional */ }
     $("<div>", { id: GRID_ID }).appendTo($p);
   }
 

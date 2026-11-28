@@ -171,6 +171,16 @@
     return r;
   }
 
+  // Hide HireHop's own "Meeting Point" custom field wherever it renders - the
+  // hidden input in the Edit form (we still drive it) and the read-only value in
+  // the job view's custom-fields block - so it shows only via our picker / row.
+  function hideNativeCustomFields() {
+    [].slice.call(document.querySelectorAll(".custom_field_container")).forEach(function (c) {
+      var lbl = c.querySelector("label");
+      if (lbl && labelRe.test(lbl.textContent) && c.style.display !== "none") c.style.display = "none";
+    });
+  }
+
   // strict <select> of the bays that drives the native input
   function buildSelect(inp) {
     var cur = String(inp.value || "").trim();
@@ -196,6 +206,7 @@
   // Place the strict picker (Edit) or the read-only value (view) under the
   // delivery address. Re-applied idempotently by the poll.
   function ensureUI() {
+    hideNativeCustomFields();                             // hide HireHop's own render (view + edit)
     var dlg = editDialog();
 
     if (dlg) {
