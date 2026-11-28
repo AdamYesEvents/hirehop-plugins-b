@@ -8,15 +8,18 @@
  *   2. Display - adds a "Meeting Point :" row to the delivery block
  *                (#job_info_delivery) after Telephone, showing the saved pick.
  *
- * Bay options are read LIVE from the company (not the stale job snapshot
- * job_data.CONTACT_CUSTOM_FIELDS) via the contacts list endpoint, filtered to
- * the job's client. Source of truth stays the company's "Meeting Point" field
+ * Bays belong to the DELIVERY company (the job's "Deliver to" / venue, keyed by
+ * job_data.VENUE_ID), not the account client - a loading bay is a property of the
+ * place goods go to. They are read LIVE from that company via the contacts list
+ * endpoint (not the stale job snapshot job_data.CONTACT_CUSTOM_FIELDS, which holds
+ * the CLIENT's fields). Source of truth stays the company's "Meeting Point" field
  * (storage key "Meetpoint" in COMPANY_CUSTOM_FIELDS), edited on the Address Book
- * Meeting Points tab.
+ * Meeting Points tab. When the delivery is free text (no VENUE_ID) there are no
+ * bays and the tool stays dormant.
  *
  * Only runs on a job page (job_data present).
  *
- * Version: 0.1.0
+ * Version: 0.1.1
  */
 (function () {
   "use strict";
@@ -57,18 +60,19 @@
   })();
 
   // ---- live bay options -----------------------------------------------------
-  var _bays = null;        // cached array of bay labels for the current client
-  var _baysFor = null;     // client id the cache is for
+  var _bays = null;        // cached array of bay labels for the current delivery company
+  var _baysFor = null;     // venue (delivery company) id the cache is for
   var _baysLoading = false;
 
-  function clientId() { return window.job_data ? String(window.job_data.CLIENT_ID || "") : ""; }
-  function companyName() { return window.job_data ? String(window.job_data.COMPANY || "") : ""; }
+  // The DELIVERY company = the job's venue; its bays are what can be picked.
+  function venueId() { return window.job_data ? String(window.job_data.VENUE_ID || "") : ""; }
+  function venueName() { return window.job_data ? String(window.job_data.VENUE || "") : ""; }
 
   function loadBays() {
-    var cid = clientId();
-    if (!cid) { _bays = []; _baysFor = cid; return; }
+    var cid = venueId();
+    if (!cid || cid === "0") { _bays = []; _baysFor = cid; return; }  // free-text venue -> no bays
     if (_baysFor === cid || _baysLoading) return;          // done or in flight
-    var name = companyName();
+    var name = venueName();
     if (!name) { _bays = []; _baysFor = cid; return; }
     _baysLoading = true;
     var filter = { mode: "AND", data: [{ dataIndx: "COMPANY", dataType: "stringi", value: name, condition: "contain" }] };
