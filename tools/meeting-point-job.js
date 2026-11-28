@@ -26,7 +26,7 @@
  * before the job exists) - so the picker shows while a new job is being built,
  * not only after it is created.
  *
- * Version: 0.7.0
+ * Version: 0.8.0
  */
 (function () {
   "use strict";
@@ -205,13 +205,12 @@
       remove(ROW_ID);                                     // no read-only row while editing
       var nf = mpInput(dlg);
       if (!nf) return;                                    // custom field not rendered yet
+      nf.container.style.display = "none";                // always hide the native field - users set it via the picker only
       var addr = addressRowIn(dlg);
-      if (!_bays || !_bays.length || !addr) {             // this delivery company has no bays
+      if (!_bays || !_bays.length || !addr) {             // this delivery company has no bays -> no picker, field stays hidden
         remove(PICKER_ROW_ID);
-        nf.container.style.display = "";                  // show the native field so it is not stuck hidden
         return;
       }
-      nf.container.style.display = "none";                // hide the native field's own row
       var sig = _bays.join("\n");
       var existing = dlg.querySelector("#" + PICKER_ROW_ID);
       if (existing && existing.getAttribute("data-bays") === sig) return;   // already current

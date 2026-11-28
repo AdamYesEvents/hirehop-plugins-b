@@ -13,9 +13,13 @@
  * Write: via HireHop's own Edit dialog + Save (set the field's textarea, click the
  *        native Save) - the whole record persists exactly as the native save does.
  *
+ * The native "Meeting Point" field is hidden in the company Edit dialog so it is
+ * edited only via this tab (it stays in the DOM, hidden, so save still works - it
+ * must remain VISIBLE in HireHop's field settings to render at all).
+ *
  * Only acts on the contacts module (where the custom.contacts widget exists).
  *
- * Version: 0.3.0
+ * Version: 0.4.0
  */
 (function () {
   "use strict";
@@ -192,7 +196,7 @@
       var ta = $(inst.edit_form).find("textarea").filter(function () {
         return labelRe.test($(this).closest("tr,div").text());
       }).first()[0];
-      if (ta && $(ta).is(":visible")) {
+      if (ta && findSaveButton($, inst)) {              // ready (don't require :visible - we hide the field)
         setTimeout(function () { // let HireHop finish populating, then overwrite + save
           ta.value = value;
           $(ta).trigger("change");
@@ -210,6 +214,20 @@
     })();
   }
 
+  // Hide the native "Meeting Point" field in the company Edit dialog so users edit
+  // it only via this grid tab. It stays in the DOM (hidden), so save() can still
+  // drive it. (The field must be VISIBLE in HireHop's custom-field settings for it
+  // to render at all - we hide it here, not in settings.)
+  function hideNativeField(inst) {
+    var $ = window.jQuery;
+    var $dlg = $(inst.edit_dialog).closest(".ui-dialog");
+    if (!$dlg.length || !$dlg.is(":visible")) return;
+    $dlg.find(".custom_field_container").each(function () {
+      var $c = $(this);
+      if (labelRe.test($c.find("label").first().text())) $c.css("display", "none");
+    });
+  }
+
   function findSaveButton($, inst) {
     var $dlg = $(inst.edit_dialog).closest(".ui-dialog");
     if (!$dlg.length) $dlg = $(inst.edit_dialog);
@@ -224,7 +242,7 @@
     var $ = window.jQuery;
     if ($ && typeof $.fn.pqGrid === "function") {
       var inst = getInst();
-      if (inst) { ensureTab($, inst); refresh(inst); }
+      if (inst) { ensureTab($, inst); refresh(inst); hideNativeField(inst); }
     }
     setTimeout(boot, 1000);
   }
