@@ -21,6 +21,7 @@
   "use strict";
 
   var FIELD_LABEL = "Meeting Point";       // the custom field's rendered name ("Meeting Point :")
+  var FIELD_KEY = "Meetpoint";             // its storage key in COMPANY_CUSTOM_FIELDS
   var PANEL_ID = "meeting_points_tab";
   var GRID_ID = "mp_grid";
   var labelRe = new RegExp(FIELD_LABEL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
@@ -58,14 +59,24 @@
     return _instEl.length ? _instEl.data("custom-contacts") : null;
   }
 
-  // Returns an array of points, or null if the field block hasn't rendered yet.
+  // Read the selected company's points from the contacts grid's own row cache
+  // (reliable, no dependence on the Contacts tab being rendered). Returns an array
+  // of points, or null if the company's row hasn't loaded yet (so the caller can
+  // retry). An empty field returns [].
   function readPoints(inst) {
-    var $ = window.jQuery;
-    var $block = $(inst.custom_fields_company_show).children().filter(function () {
-      return labelRe.test($(this).find("label").first().text());
-    }).first();
-    if (!$block.length) return null;
-    return htmlToLines($block.find("span").first().html());
+    var lk = inst.ID_rowData_lookup;
+    if (!lk) return null;
+    var rec = null;
+    for (var k in lk) { if (lk[k] && String(lk[k].cID) === String(inst.company_id)) { rec = lk[k]; break; } }
+    if (!rec) return null;                                   // row not loaded yet - retry
+    var ccf = rec.COMPANY_CUSTOM_FIELDS;
+    if (!ccf || typeof ccf !== "object") return [];
+    var f = ccf[FIELD_KEY];
+    if (!f) {
+      var kk = Object.keys(ccf).filter(function (k) { return k.toLowerCase() === FIELD_KEY.toLowerCase(); })[0];
+      f = kk ? ccf[kk] : null;
+    }
+    return linesOf(f ? (typeof f === "string" ? f : f.value) : "");
   }
 
   function status(msg, err) {
@@ -189,7 +200,7 @@
           if (!btn) { status("Could not find the Save button", true); return; }
           btn.click();
           status("Saved");
-          _gridCid = null;                 // reload from the saved record on next poll
+          buildGrid(linesOf(value).map(function (l) { return { bay: l }; })); // show the normalised saved list
           setTimeout(function () { status(""); }, 2500);
         }, 300);
         return;
