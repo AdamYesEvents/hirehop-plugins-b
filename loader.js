@@ -13,13 +13,14 @@
  * Load via jsDelivr (serves application/javascript), NOT raw.githubusercontent.com
  * (text/plain + nosniff, will not execute).
  *
- * Version: 0.1.0
+ * Version: 0.2.0
  */
 (function () {
   var REPO = "AdamYesEvents/hirehop-plugins-b";
 
   var TOOLS = {
-    "meeting-points": { on: true, ref: "main" }   // Address Book -> Meeting Points tab
+    "meeting-points":     { on: true, ref: "main" },  // Address Book -> Meeting Points tab
+    "meeting-point-job":  { on: true, ref: "main" }   // Job -> delivery-block row + Edit picker
   };
 
   Object.keys(TOOLS).forEach(function (name) {
