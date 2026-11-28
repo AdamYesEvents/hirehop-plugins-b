@@ -24,7 +24,7 @@
  *
  * Only runs on a job page (job_data present).
  *
- * Version: 0.5.0
+ * Version: 0.5.1
  */
 (function () {
   "use strict";
@@ -32,8 +32,10 @@
   // The company custom field's STORAGE KEY (not its "Meeting Point" label) as it
   // appears in COMPANY_CUSTOM_FIELDS. Set in HireHop when the field was created.
   var COMPANY_FIELD_KEY = "Meetpoint";
-  // The job custom field's rendered label ("Meeting Point :").
+  // The job custom field's rendered label ("Meeting Point :") and its STORAGE KEY
+  // in job_data.CUSTOM_FIELDS (the label and key differ, as with the company field).
   var JOB_FIELD_LABEL = "Meeting Point";
+  var JOB_FIELD_KEY = "SiteMeetPoint";
   var DELIVERY_TABLE_ID = "job_info_delivery";
   var ROW_ID = "mp_delivery_row";          // read-only value row (view mode)
   var PICKER_ROW_ID = "mp_picker_row";     // <select> row (Edit mode)
@@ -102,9 +104,9 @@
     }).then(function () { _baysLoading = false; });
   }
 
-  // current saved pick for this job (empty custom fields are absent from job_data)
+  // current saved pick for this job (keyed by the field's storage key, not its label)
   function currentPick() {
-    var cf = window.job_data && window.job_data.CUSTOM_FIELDS && window.job_data.CUSTOM_FIELDS[JOB_FIELD_LABEL];
+    var cf = window.job_data && window.job_data.CUSTOM_FIELDS && window.job_data.CUSTOM_FIELDS[JOB_FIELD_KEY];
     return cf && cf.value != null ? String(cf.value).trim() : "";
   }
 
