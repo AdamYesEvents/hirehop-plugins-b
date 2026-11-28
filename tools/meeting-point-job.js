@@ -22,9 +22,11 @@
  * Meeting Points tab. When the delivery is free text (no VENUE_ID) there are no
  * bays and the tool stays dormant.
  *
- * Only runs on a job page (job_data present).
+ * Runs on a job page (job_data present) and in the "New Job" dialog (home.php,
+ * before the job exists) - so the picker shows while a new job is being built,
+ * not only after it is created.
  *
- * Version: 0.5.1
+ * Version: 0.6.0
  */
 (function () {
   "use strict";
@@ -114,9 +116,11 @@
   // The Edit form is a separate .ui-dialog overlay with its OWN delivery table
   // (no id); the read view uses #job_info_delivery. In both we sit directly under
   // the "Delivery address" row.
+  // The job Edit overlay OR the "New Job" dialog (which lives on home.php before
+  // the job exists) - both carry the delivery section + Meeting Point field.
   function editDialog() {
     return [].slice.call(document.querySelectorAll(".ui-dialog")).filter(function (d) {
-      return d.offsetParent !== null && /\bEdit\b/.test((d.querySelector(".ui-dialog-title") || {}).textContent || "");
+      return d.offsetParent !== null && /\bEdit\b|new job/i.test((d.querySelector(".ui-dialog-title") || {}).textContent || "");
     })[0] || null;
   }
   // The delivery-address row: its LABEL cell contains "Delivery address" (in the
@@ -227,8 +231,17 @@
   }
 
   // ---- boot -----------------------------------------------------------------
+  // Active on a job page (job_data present) and on the "New Job" dialog (home.php,
+  // no job_data yet). NOT on other modules' own Edit dialogs (e.g. the Address
+  // Book), which have neither.
+  function jobContext() {
+    if (typeof window.job_data !== "undefined") return true;
+    return [].some.call(document.querySelectorAll(".ui-dialog"), function (d) {
+      return d.offsetParent !== null && /new job/i.test((d.querySelector(".ui-dialog-title") || {}).textContent || "");
+    });
+  }
   function boot() {
-    if (window.jQuery && typeof window.job_data !== "undefined") {
+    if (window.jQuery && jobContext()) {
       loadBays();
       ensureUI();
     }

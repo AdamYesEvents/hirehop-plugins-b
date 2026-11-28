@@ -8,17 +8,18 @@ single **loader** URL pinned to an immutable release tag (hard versioning).
 In HireHop: **Settings → Company Settings → Plugins**, add:
 
 ```
-https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.4.3/loader.js
+https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.4.4/loader.js
 ```
 
-- `@v0.4.3` is a git **tag** → jsDelivr caches it permanently and immutably. The
+- `@v0.4.4` is a git **tag** → jsDelivr caches it permanently and immutably. The
   loader also pins each **tool** to a tag, so a browser/CDN can never serve a
   stale cached tool. Bump the tag in the URL to ship a new version.
-- v0.4.2 loads two tools: the Address Book **Meeting Points** tab and the job-side
-  **Meeting Point** picker — a strict bay dropdown placed under **Delivery address**
-  in the job Edit form. It is **reactive**: the options follow the live delivery
-  company, so it appears/updates as the delivery address is chosen (e.g. while a
-  new job is built). Plus a read-only Meeting Point row in the job's delivery block.
+- v0.4.4 loads two tools: the Address Book **Meeting Points** tab and the job-side
+  **Meeting Point** picker — a strict bay dropdown placed under **Delivery address**.
+  It is **reactive** and works in the **New Job** dialog (home.php) as well as the
+  job Edit form: the options follow the live delivery company, so it appears/updates
+  as the delivery address is chosen while a new job is built — not only after the
+  job is created. Plus a read-only Meeting Point row in the job's delivery block.
 - **Do not** use `raw.githubusercontent.com` — it serves `text/plain` + `nosniff`,
   so the browser refuses to execute it as JavaScript.
 - `@main` would track the branch (mutable, ~7-day cache) — fine for dev, not for a
