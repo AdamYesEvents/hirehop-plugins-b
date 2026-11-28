@@ -20,7 +20,7 @@
  *
  * Only runs on a job page (job_data present).
  *
- * Version: 0.3.0
+ * Version: 0.4.0
  */
 (function () {
   "use strict";
@@ -31,7 +31,8 @@
   // The job custom field's rendered label ("Meeting Point :").
   var JOB_FIELD_LABEL = "Meeting Point";
   var DELIVERY_TABLE_ID = "job_info_delivery";
-  var ROW_ID = "mp_delivery_row";
+  var ROW_ID = "mp_delivery_row";          // read-only value row (view mode)
+  var PICKER_ROW_ID = "mp_picker_row";     // <select> row (Edit mode)
   var SELECT_CLASS = "mp_job_select";
 
   var labelRe = new RegExp("^\\s*" + JOB_FIELD_LABEL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*:?\\s*$", "i");
@@ -95,45 +96,52 @@
     return cf && cf.value != null ? String(cf.value).trim() : "";
   }
 
-  // ---- display row in the delivery block ------------------------------------
-  function ensureRow() {
-    var $ = window.jQuery;
-    var pick = currentPick();
-    // show the row when there is a pick, or when the client has bays to pick from
-    var show = pick || (_bays && _bays.length);
-    var existing = document.getElementById(ROW_ID);
-    if (!show) { if (existing) existing.parentNode.removeChild(existing); return; }
+  // ---- delivery-table placement ---------------------------------------------
+  // The delivery block is the #job_info_delivery table (same id in the read view
+  // and the Edit form). We sit directly under the "Delivery address" row.
+  function deliveryTable() { return document.getElementById(DELIVERY_TABLE_ID); }
+  function addressRow(table) {
+    return document.getElementById("job_delivery_address") ||     // Edit form
+      [].slice.call(table.rows).filter(function (r) {             // read view
+        return r.cells[0] && r.cells[0].textContent.length < 60 && /delivery address/i.test(r.cells[0].textContent);
+      })[0] || null;
+  }
+  function placeRow(table, row, anchor) {
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(row, anchor.nextSibling);
+    else (table.tBodies[0] || table).appendChild(row);
+  }
+  function makeRow(id) {
+    var tr = document.createElement("tr"); tr.id = id;
+    var tdL = document.createElement("td"); tdL.className = "lang label"; tdL.textContent = JOB_FIELD_LABEL;
+    var tdV = document.createElement("td"); tdV.className = "mp_val";
+    tr.appendChild(tdL); tr.appendChild(tdV);
+    return tr;
+  }
+  function remove(id) { var e = document.getElementById(id); if (e && e.parentNode) e.parentNode.removeChild(e); }
 
-    var table = document.getElementById(DELIVERY_TABLE_ID);
-    if (!table) return;
-    var tbody = table.tBodies[0] || table;
-    if (!existing) {
-      var tr = document.createElement("tr");
-      tr.id = ROW_ID;
-      var tdL = document.createElement("td");
-      tdL.className = "lang";
-      tdL.textContent = JOB_FIELD_LABEL;
-      var tdV = document.createElement("td");
-      tdV.id = "mp_delivery_val";
-      tr.appendChild(tdL); tr.appendChild(tdV);
-      tbody.appendChild(tr);                                 // after the last (Telephone) row
-      existing = tr;
-    }
-    var val = existing.querySelector("#mp_delivery_val");
-    if (val && val.textContent !== pick) val.textContent = pick;
+  // The native (editable) "Meeting Point" field - present only in the Edit form;
+  // it is the value HireHop actually saves.
+  function nativeField() {
+    var r = null;
+    [].slice.call(document.querySelectorAll(".custom_field_container")).some(function (c) {
+      if (c.offsetParent === null) return false;
+      var lbl = c.querySelector("label");
+      if (!lbl || !labelRe.test(lbl.textContent)) return false;
+      var i = c.querySelector("input[type=text], input:not([type]), textarea");
+      if (i) { r = { input: i, container: c }; return true; }
+      return false;
+    });
+    return r;
   }
 
-  // ---- picker: strict <select>, placed under the delivery address -----------
-  // HireHop's native "Meeting Point" field (at the bottom of the Edit form) is the
-  // save target. We build a strict <select> that drives it, drop it into the Edit
-  // form's delivery table right after "Delivery address", and hide the original
-  // bottom field so there is one obvious picker in the right place.
+  // strict <select> of the bays that drives the native input
   function buildSelect(inp) {
     var cur = String(inp.value || "").trim();
     var opts = [""].concat(_bays);
     if (cur && opts.indexOf(cur) === -1) opts.push(cur);   // keep an existing off-list pick
     var sel = document.createElement("select");
     sel.className = SELECT_CLASS;
+    sel.style.minWidth = "180px";
     opts.forEach(function (v) {
       var o = document.createElement("option");
       o.value = v; o.textContent = v === "" ? "— none —" : v;
@@ -148,51 +156,45 @@
     return sel;
   }
 
-  function ensurePicker() {
-    if (!_bays || !_bays.length) return;
-    // find the native (editable) Meeting Point field - the save target
-    var inp = null, cont = null;
-    [].slice.call(document.querySelectorAll(".custom_field_container")).some(function (c) {
-      if (c.offsetParent === null) return false;
-      var lbl = c.querySelector("label");
-      if (!lbl || !labelRe.test(lbl.textContent)) return false;
-      var i = c.querySelector("input[type=text], input:not([type]), textarea");
-      if (i) { inp = i; cont = c; return true; }
-      return false;
-    });
-    if (!inp || inp.getAttribute("data-mp") === "1") return;   // none, or already placed
+  // Place the picker (Edit) or the read-only value (view) under the delivery
+  // address. HireHop rebuilds #job_info_delivery when it toggles view/edit, so
+  // this is re-applied idempotently by the poll.
+  function ensureUI() {
+    var table = deliveryTable();
+    if (!table) return;
+    var anchor = addressRow(table);
+    var native = nativeField();
 
-    var sel = buildSelect(inp);
-    // the Edit form's delivery table: the row whose first cell is "Delivery address"
-    var root = inp.closest(".ui-dialog") || document;
-    var addrRow = [].slice.call(root.querySelectorAll("tr")).filter(function (tr) {
-      var c0 = tr.cells && tr.cells[0];
-      return c0 && c0.textContent.length < 40 && /delivery address/i.test(c0.textContent);
-    })[0];
-
-    if (addrRow && addrRow.parentNode) {
-      var tr = document.createElement("tr");
-      tr.className = "mp_picker_row";
-      var tdL = document.createElement("td"); tdL.className = "lang"; tdL.textContent = JOB_FIELD_LABEL;
-      sel.style.minWidth = "180px";
-      var tdV = document.createElement("td"); tdV.appendChild(sel);
-      tr.appendChild(tdL); tr.appendChild(tdV);
-      addrRow.parentNode.insertBefore(tr, addrRow.nextSibling);  // under the address
-      cont.style.display = "none";                               // hide the bottom field
-    } else {
-      sel.style.cssText = inp.style.cssText;                     // fallback: enhance in place
-      inp.style.display = "none";
-      inp.parentNode.insertBefore(sel, inp);
+    if (native) {
+      // EDIT mode: strict picker under the delivery address, driving the native field
+      remove(ROW_ID);
+      if (native.input.getAttribute("data-mp") === "1" && document.getElementById(PICKER_ROW_ID)) return;
+      remove(PICKER_ROW_ID);
+      if (!_bays || !_bays.length) { native.container.style.display = ""; return; }   // nothing to pick
+      var prow = makeRow(PICKER_ROW_ID);
+      prow.querySelector(".mp_val").appendChild(buildSelect(native.input));
+      placeRow(table, prow, anchor);
+      native.container.style.display = "none";            // hide the bottom field
+      native.input.setAttribute("data-mp", "1");
+      return;
     }
-    inp.setAttribute("data-mp", "1");
+
+    // VIEW mode: read-only pick under the delivery address
+    remove(PICKER_ROW_ID);
+    var pick = currentPick();
+    var show = pick || (_bays && _bays.length);
+    if (!show) { remove(ROW_ID); return; }
+    var row = document.getElementById(ROW_ID);
+    if (!row) { row = makeRow(ROW_ID); placeRow(table, row, anchor); }
+    var val = row.querySelector(".mp_val");
+    if (val && val.textContent !== pick) val.textContent = pick;
   }
 
   // ---- boot -----------------------------------------------------------------
   function boot() {
     if (window.jQuery && typeof window.job_data !== "undefined") {
       loadBays();
-      ensureRow();
-      ensurePicker();
+      ensureUI();
     }
     setTimeout(boot, 1000);
   }
