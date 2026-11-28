@@ -105,10 +105,13 @@
       return d.offsetParent !== null && /\bEdit\b/.test((d.querySelector(".ui-dialog-title") || {}).textContent || "");
     })[0] || null;
   }
+  // The delivery-address row: its LABEL cell contains "Delivery address" (in the
+  // Edit overlay that cell also stacks the Collection/Use-at switcher labels, so
+  // it can be long - match on the label cell text, not its length).
   function addressRowIn(root) {
     return [].slice.call(root.querySelectorAll("tr")).filter(function (r) {
       var c0 = r.cells && r.cells[0];
-      return c0 && c0.textContent.length < 60 && /delivery address/i.test(c0.textContent);
+      return c0 && c0.textContent.length < 200 && /delivery address/i.test(c0.textContent);
     })[0] || null;
   }
   function makeRow(id) {
