@@ -1,20 +1,33 @@
 /*!
  * HireHop Plugins B - loader
- * This is the single URL you put in HireHop -> Settings -> Company Settings -> Plugins.
+ * Paste the tagged jsDelivr URL of THIS file into HireHop:
+ *   Settings -> Company Settings -> Plugins
+ *   https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.1.0/loader.js
  *
- * Load via jsDelivr pinned to a release TAG (immutable = hard versioning), NOT
- * raw.githubusercontent.com (raw serves text/plain + nosniff, so the browser
- * silently refuses to execute it as JavaScript). jsDelivr serves
- * application/javascript. Example:
- *   https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.0.1/loader.js
+ * The loader URL is pinned to a tag (hard versioning) so HireHop always loads a
+ * fixed loader. Each tool below is loaded by its own `ref`:
+ *   - "main"  = latest (jsDelivr caches ~7 days; purge to refresh instantly:
+ *               https://purge.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@main/tools/<tool>.js )
+ *   - a tag   = pinned/immutable once a tool is stable.
  *
- * This first version is a probe: it just proves HireHop loaded the file.
- * Open the browser console on a HireHop job page and you should see the line below.
+ * Load via jsDelivr (serves application/javascript), NOT raw.githubusercontent.com
+ * (text/plain + nosniff, will not execute).
  *
- * Version: 0.0.1
+ * Version: 0.1.0
  */
 (function () {
-  var VERSION = "0.0.1";
-  window.HHPluginsB = { version: VERSION, loadedAt: new Date().toISOString() };
-  console.log("[HH-Plugins-B] loader v" + VERSION + " loaded OK");
+  var REPO = "AdamYesEvents/hirehop-plugins-b";
+
+  var TOOLS = {
+    "meeting-points": { on: true, ref: "main" }   // Address Book -> Meeting Points tab
+  };
+
+  Object.keys(TOOLS).forEach(function (name) {
+    var cfg = TOOLS[name];
+    if (!cfg || !cfg.on) return;
+    var s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/gh/" + REPO + "@" + (cfg.ref || "main") + "/tools/" + name + ".js";
+    s.async = true;
+    document.head.appendChild(s);
+  });
 })();
