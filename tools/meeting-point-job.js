@@ -103,7 +103,22 @@
       _baysFor = cid;
     }).catch(function () {
       _bays = []; _baysFor = cid;                           // fail closed: no picker, no crash
-    }).then(function () { _baysLoading = false; });
+    }).then(function () { _baysLoading = false; try { ensureUI(); } catch (e) { } }); // update as soon as data arrives
+  }
+
+  // Refresh the instant a delivery company is picked (jQuery UI autocomplete
+  // 'select'), without waiting for the field to lose focus or the next poll.
+  function wireVenue() {
+    var $ = window.jQuery; if (!$) return;
+    var venue = document.querySelector("input[name=venue]");
+    if (!venue || venue.getAttribute("data-mp-wired") === "1") return;
+    venue.setAttribute("data-mp-wired", "1");
+    var refresh = function () {
+      // let HireHop's own handler set venue_id first, then react
+      setTimeout(function () { loadBays(); try { ensureUI(); } catch (e) { } }, 0);
+      setTimeout(function () { loadBays(); try { ensureUI(); } catch (e) { } }, 150);
+    };
+    $(venue).on("autocompleteselect", refresh).on("change", refresh).on("blur", refresh);
   }
 
   // current saved pick for this job (keyed by the field's storage key, not its label)
@@ -242,6 +257,7 @@
   }
   function boot() {
     if (window.jQuery && jobContext()) {
+      wireVenue();
       loadBays();
       ensureUI();
     }

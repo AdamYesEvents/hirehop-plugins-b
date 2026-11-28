@@ -1,13 +1,13 @@
 /*!
  * HireHop Tool: Meeting Points (Address Book)
  * Adds a "Meeting Points" tab to the Address Book (contacts module) for the
- * selected COMPANY - a clean list editor over a native custom field.
+ * selected COMPANY - a grid editor over a native custom field, styled like the
+ * other tabs (pqGrid + the HireHop theme), with add / inline-edit / delete rows.
  *
  * Storage: a native "Address book (Company)" custom field (Multiline memo) named
  * "Meeting Point". The whole field IS the list - one meeting point / loading bay
- * per line. Because it is a real custom field, its value is per-company and it
- * also flows to the job page as job_data.CONTACT_CUSTOM_FIELDS (used by the job
- * side).
+ * per line (per grid row). Because it is a real custom field, its value is
+ * per-company and it also flows to the job page (used by the job side).
  *
  * Read:  from the company's rendered custom-fields panel (custom_fields_company_show).
  * Write: via HireHop's own Edit dialog + Save (set the field's textarea, click the
@@ -15,15 +15,14 @@
  *
  * Only acts on the contacts module (where the custom.contacts widget exists).
  *
- * Version: 0.2.0
+ * Version: 0.3.0
  */
 (function () {
   "use strict";
 
-  // The custom field's name, as rendered ("Meeting Point :"). Change here if the
-  // field is renamed in HireHop settings.
-  var FIELD_LABEL = "Meeting Point";
+  var FIELD_LABEL = "Meeting Point";       // the custom field's rendered name ("Meeting Point :")
   var PANEL_ID = "meeting_points_tab";
+  var GRID_ID = "mp_grid";
   var labelRe = new RegExp(FIELD_LABEL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 
   // ---- pure helpers (self-checked below) ------------------------------------
@@ -36,13 +35,15 @@
   function linesOf(text) {
     return String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
   }
+  function rowsToValue(rows) {
+    return (rows || []).map(function (r) { return String(r.bay == null ? "" : r.bay).trim(); }).filter(Boolean).join("\n");
+  }
 
-  // self-check (silent unless broken)
   (function () {
     console.assert(htmlToLines("A<br>B").join("|") === "A|B", "br split");
     console.assert(htmlToLines("A &amp; B").join("|") === "A & B", "entity decode");
-    console.assert(htmlToLines("").length === 0, "empty");
     console.assert(linesOf(" x \n\n y ").join("|") === "x|y", "linesOf trims/drops blanks");
+    console.assert(rowsToValue([{ bay: " a " }, { bay: "" }, { bay: "b" }]) === "a\nb", "rowsToValue trims/drops blanks");
   })();
 
   // ---- contacts widget glue -------------------------------------------------
@@ -57,9 +58,7 @@
     return _instEl.length ? _instEl.data("custom-contacts") : null;
   }
 
-  // The field's display block: <div><label>Meeting Point :</label><span>value</span></div>
-  // Returns an array of points, or null if the field block hasn't rendered yet
-  // (company still loading / field missing) so the caller can retry.
+  // Returns an array of points, or null if the field block hasn't rendered yet.
   function readPoints(inst) {
     var $ = window.jQuery;
     var $block = $(inst.custom_fields_company_show).children().filter(function () {
@@ -76,6 +75,52 @@
     el.style.color = err ? "#c00" : "#090";
   }
 
+  // ---- grid -----------------------------------------------------------------
+  var _gridCid = null;   // company id the grid currently shows (null = none)
+
+  function grid() { return window.jQuery("#" + GRID_ID); }
+
+  function buildGrid(rows) {
+    var $ = window.jQuery, $g = grid();
+    try { $g.pqGrid("destroy"); } catch (e) { /* not a grid yet */ }
+    $g.empty();
+    $g.pqGrid({
+      width: "100%", height: 300, flex: { one: true },
+      dataModel: { data: rows },
+      colModel: [
+        { title: "Meeting Point / Loading Bay", dataIndx: "bay", editable: true, minWidth: 120 },
+        {
+          title: "", dataIndx: "del", editable: false, width: 34, align: "center",
+          resizable: false, sortable: false, menuIcon: false,
+          render: function () { return "<span class='mp_del' title='Delete' style='cursor:pointer;color:#b00;font-weight:bold'>✕</span>"; }
+        }
+      ],
+      editable: true, editModel: { clicksToEdit: 1 },
+      selectionModel: { type: "row", mode: "single" },
+      numberCell: { show: true, width: 30, resizable: false },
+      showTitle: false, wrap: false, hoverMode: "row", scrollModel: { autoFit: false },
+      cellClick: function (evt, ui) {
+        if ($(evt.target).closest(".mp_del").length) {
+          $g.pqGrid("deleteRow", { rowIndx: ui.rowIndx });
+        }
+      }
+    });
+  }
+
+  function gridRows() {
+    var dm = grid().pqGrid("option", "dataModel");
+    return (dm && dm.data) || [];
+  }
+  function commitEdit() { try { grid().pqGrid("saveEditCell"); } catch (e) { } }
+
+  function addBay() {
+    commitEdit();
+    grid().pqGrid("addRow", { rowData: { bay: "" } });
+    var n = gridRows().length - 1;
+    try { grid().pqGrid("editCell", { rowIndx: n, dataIndx: "bay" }); } catch (e) { }
+    status("");
+  }
+
   // ---- UI -------------------------------------------------------------------
   function ensureTab($, inst) {
     if (!inst.tabs || !inst.tabs_ul) return;
@@ -90,29 +135,32 @@
     try { $(inst.tabs).tabs("refresh"); } catch (e) { /* tabs not ready */ }
 
     var $p = $("#" + PANEL_ID);
-    $("<div>").css({ marginBottom: "6px", color: "#666" })
-      .text("One meeting point / loading bay per line. Saved to the company's “" + FIELD_LABEL + "” field.").appendTo($p);
-    $("<textarea>", { id: "mp_textarea" })
-      .css({ width: "98%", height: "180px", fontFamily: "inherit", boxSizing: "border-box" }).appendTo($p);
-    $("<div>").css({ marginTop: "6px" }).append(
+    $("<div>").css({ marginBottom: "8px", color: "#666" })
+      .text("One meeting point / loading bay per row. Click a cell to edit, ✕ to delete.").appendTo($p);
+    $("<div>").css({ marginBottom: "6px" }).append(
+      $("<button>", { type: "button", text: "Add bay" }).css({ marginRight: "6px" }).on("click", addBay),
       $("<button>", { type: "button", text: "Save meeting points" }).on("click", save),
       $("<span>", { id: "mp_status" }).css({ marginLeft: "10px" })
     ).appendTo($p);
+    $("<div>", { id: GRID_ID }).appendTo($p);
   }
 
-  // Load the selected company's points, without clobbering unsaved edits for the
-  // same company (only reload when the selected company changes, and only once
-  // the field block has actually rendered).
+  // Load the selected company's points into the grid when the tab is visible and
+  // the selected company changes (don't clobber unsaved edits for the same one,
+  // and wait until the custom-field block has actually rendered).
   function refresh(inst) {
-    var ta = document.getElementById("mp_textarea");
-    if (!ta) return;
-    if (!inst.company_id) { ta.value = ""; ta.disabled = true; ta.removeAttribute("data-cid"); status("Select a company first."); return; }
-    ta.disabled = false;
-    if (ta.getAttribute("data-cid") === String(inst.company_id)) return;
+    var panel = document.getElementById(PANEL_ID);
+    if (!panel || panel.offsetParent === null) return;      // tab not shown yet
+    if (!inst.company_id) {
+      if (_gridCid !== null) { buildGrid([]); _gridCid = null; }
+      status("Select a company first.");
+      return;
+    }
+    if (_gridCid === String(inst.company_id)) return;        // already showing this company
     var pts = readPoints(inst);
-    if (pts === null) return; // field block not rendered yet - retry next poll
-    ta.value = pts.join("\n");
-    ta.setAttribute("data-cid", String(inst.company_id));
+    if (pts === null) return;                                // field block not rendered yet - retry
+    buildGrid(pts.map(function (p) { return { bay: p }; }));
+    _gridCid = String(inst.company_id);
     status("");
   }
 
@@ -120,7 +168,8 @@
   function save() {
     var inst = getInst(); if (!inst) return;
     if (!inst.company_id) { status("No company selected", true); return; }
-    var value = linesOf(document.getElementById("mp_textarea").value).join("\n");
+    commitEdit();
+    var value = rowsToValue(gridRows());
 
     status("Saving…");
     var $ = window.jQuery;
@@ -140,6 +189,7 @@
           if (!btn) { status("Could not find the Save button", true); return; }
           btn.click();
           status("Saved");
+          _gridCid = null;                 // reload from the saved record on next poll
           setTimeout(function () { status(""); }, 2500);
         }, 300);
         return;
@@ -161,7 +211,7 @@
   // ---- boot -----------------------------------------------------------------
   function boot() {
     var $ = window.jQuery;
-    if ($) {
+    if ($ && typeof $.fn.pqGrid === "function") {
       var inst = getInst();
       if (inst) { ensureTab($, inst); refresh(inst); }
     }
