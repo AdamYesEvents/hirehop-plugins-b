@@ -8,11 +8,13 @@ single **loader** URL pinned to an immutable release tag (hard versioning).
 In HireHop: **Settings → Company Settings → Plugins**, add:
 
 ```
-https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.0.1/loader.js
+https://cdn.jsdelivr.net/gh/AdamYesEvents/hirehop-plugins-b@v0.2.0/loader.js
 ```
 
-- `@v0.0.1` is a git **tag** → jsDelivr caches it permanently and immutably. Bump
+- `@v0.2.0` is a git **tag** → jsDelivr caches it permanently and immutably. Bump
   the tag in the URL to ship a new version.
+- v0.2.0 loads two tools: the Address Book **Meeting Points** tab and the job-side
+  **Meeting Point** picker (delivery-block row + a bay dropdown in the job Edit form).
 - **Do not** use `raw.githubusercontent.com` — it serves `text/plain` + `nosniff`,
   so the browser refuses to execute it as JavaScript.
 - `@main` would track the branch (mutable, ~7-day cache) — fine for dev, not for a
