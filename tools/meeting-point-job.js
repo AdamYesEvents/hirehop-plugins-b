@@ -5,7 +5,11 @@
  *                loading bays (pick-only, no free text), placed in the job Edit
  *                form's delivery table directly under "Delivery address". It
  *                drives the hidden native "Meeting Point" field (whose own row is
- *                hidden), so HireHop's own Save persists it - no save.php.
+ *                hidden), so HireHop's own Save persists it - no save.php. It is
+ *                reactive: the options follow the LIVE delivery company being
+ *                edited (input[name=venue_id]), so it appears/updates as the
+ *                delivery address is chosen - e.g. while a new job is built - and
+ *                a stale pick is cleared when the delivery company changes.
  *   2. Display - adds a "Meeting Point :" row to the delivery block
  *                (#job_info_delivery) after Telephone, showing the saved pick.
  *
@@ -20,7 +24,7 @@
  *
  * Only runs on a job page (job_data present).
  *
- * Version: 0.4.0
+ * Version: 0.5.0
  */
 (function () {
   "use strict";
@@ -66,15 +70,23 @@
   var _baysFor = null;     // venue (delivery company) id the cache is for
   var _baysLoading = false;
 
-  // The DELIVERY company = the job's venue; its bays are what can be picked.
-  function venueId() { return window.job_data ? String(window.job_data.VENUE_ID || "") : ""; }
-  function venueName() { return window.job_data ? String(window.job_data.VENUE || "") : ""; }
+  // The DELIVERY company = the job's venue. Prefer the LIVE value being edited in
+  // the form (input[name=venue_id]/[name=venue]) so the picker reacts as the
+  // delivery address is chosen - e.g. while a new job is being built - and fall
+  // back to the saved job (read view). A loading bay belongs to that company.
+  function currentVenue() {
+    var idEl = document.querySelector("input[name=venue_id]");
+    if (idEl) return { id: String(idEl.value || "0"), name: String((document.querySelector("input[name=venue]") || {}).value || "") };
+    var jd = window.job_data || {};
+    return { id: String(jd.VENUE_ID || "0"), name: String(jd.VENUE || "") };
+  }
 
   function loadBays() {
-    var cid = venueId();
-    if (!cid || cid === "0") { _bays = []; _baysFor = cid; return; }  // free-text venue -> no bays
+    var v = currentVenue();
+    var cid = v.id;
+    if (!cid || cid === "0") { _bays = []; _baysFor = cid; return; }  // free-text / no venue -> no bays
     if (_baysFor === cid || _baysLoading) return;          // done or in flight
-    var name = venueName();
+    var name = v.name;
     if (!name) { _bays = []; _baysFor = cid; return; }
     _baysLoading = true;
     var filter = { mode: "AND", data: [{ dataIndx: "COMPANY", dataType: "stringi", value: name, condition: "contain" }] };
@@ -166,15 +178,29 @@
     var dlg = editDialog();
 
     if (dlg) {
-      // EDIT: picker under the delivery address in the Edit overlay's own table
+      // EDIT: picker under the delivery address in the Edit overlay's own table.
+      // Reacts to the live delivery company: the options follow whatever venue is
+      // currently selected, so it appears/updates as a new job is built.
       remove(ROW_ID);                                     // no read-only row while editing
       var nf = mpInput(dlg);
       if (!nf) return;                                    // custom field not rendered yet
       var addr = addressRowIn(dlg);
-      if (!_bays || !_bays.length || !addr) { nf.container.style.display = ""; return; }  // can't place -> leave native usable
+      if (!_bays || !_bays.length || !addr) {             // this delivery company has no bays
+        remove(PICKER_ROW_ID);
+        nf.container.style.display = "";                  // show the native field so it is not stuck hidden
+        return;
+      }
       nf.container.style.display = "none";                // hide the native field's own row
-      if (dlg.querySelector("#" + PICKER_ROW_ID)) return; // already placed (re-placed if HireHop rebuilt the table)
+      var sig = _bays.join("\n");
+      var existing = dlg.querySelector("#" + PICKER_ROW_ID);
+      if (existing && existing.getAttribute("data-bays") === sig) return;   // already current
+      if (existing) {                                     // delivery company changed mid-edit
+        nf.input.value = "";                              // the previous pick no longer applies
+        nf.input.dispatchEvent(new Event("change", { bubbles: true }));
+        if (existing.parentNode) existing.parentNode.removeChild(existing);
+      }
       var prow = makeRow(PICKER_ROW_ID);
+      prow.setAttribute("data-bays", sig);
       prow.querySelector(".mp_val").appendChild(buildSelect(nf.input));
       addr.parentNode.insertBefore(prow, addr.nextSibling);
       return;
